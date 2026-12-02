@@ -1,7 +1,7 @@
 # rpn
 
 Evaluates its arguments as a Reverse Polish Notation expression. Numbers are
-treated as floats, and the whole stack is printed at the end.
+treated as floats. The whole stack is printed at the end.
 
 ```shell
 $ rpn 3 4 x
