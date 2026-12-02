@@ -1,15 +1,28 @@
 #!/bin/zsh
-# Tests for rpn. Run: ./test.zsh
+# Tests for rpn.
+#   ./test.zsh           test ./rpn.zsh in this repo
+#   ./test.zsh rpn       test the rpn found on PATH (e.g. the installed symlink)
+#   ./test.zsh PATH      test the rpn at PATH
 
 emulate -L zsh
+
+# Resolve before cd, so relative paths and PATH lookups use the caller's view.
+if (( $# )); then
+  if [[ $1 == */* ]]; then rpn=${1:a}
+  else rpn=$(whence -p -- $1) || { print -u2 "test.zsh: '$1' not found on PATH"; exit 2 }
+  fi
+  [[ -x $rpn ]] || { print -u2 "test.zsh: '$rpn' is not executable"; exit 2 }
+fi
 cd ${0:A:h}
+: ${rpn:=$PWD/rpn.zsh}
+print "Testing $rpn"
 
 typeset -i pass=0 fail=0
 
 # ok EXPECTED_STDOUT TOKEN...  — expect exit 0 and exact stdout
 ok() {
   local want=$1; shift
-  local got; got=$(./rpn "$@" 2>&1)
+  local got; got=$($rpn "$@" 2>&1)
   local rc=$?
   if (( rc == 0 )) && [[ $got == $want ]]; then
     (( pass++ ))
@@ -26,7 +39,7 @@ err() {
   local pat=$1; shift
   local errfile=${TMPDIR:-/tmp}/rpn-test.$$
   local out msg rc
-  out=$(./rpn "$@" 2>$errfile); rc=$?
+  out=$($rpn "$@" 2>$errfile); rc=$?
   msg=$(<$errfile); rm -f $errfile
   if [[ $rc == 1 && -z $out && $msg == $~pat ]]; then
     (( pass++ ))
@@ -67,8 +80,8 @@ ok 3.0    +3
 ok 4.0    4.
 
 # Help
-ok "$(./rpn --help)"  -h
-[[ $(./rpn --help) == *'⌥M    µ'* ]] && (( pass++ )) || { (( fail++ )); print "FAIL: --help lacks µ row" }
+ok "$($rpn --help)"  -h
+[[ $($rpn --help) == *'⌥M    µ'* ]] && (( pass++ )) || { (( fail++ )); print "FAIL: --help lacks µ row" }
 
 # Errors
 err "*needs two values*"     3 +

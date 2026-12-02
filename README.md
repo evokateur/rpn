@@ -31,16 +31,23 @@ $ rpn 4 3 5 2 5 + 5 /      # leftovers stay on the stack
 
 The ⌥ keys assume the US/ABC keyboard layout. Greek `Σ` and `μ` are also accepted.
 
-## Install & test
+## Test
 
-Using any directory in `$PATH`..
-
-```shell
-ln -s "$PWD/rpn" ~/bin/rpn
-```
+Runs `./rpn.zsh` from the repo:
 
 ```shell
 ./test.zsh
 ```
+
+## Install
+
+Symlinks `rpn.zsh` as `rpn` into a directory in `$PATH` (default `~/bin`), then tests the
+installed link:
+
+```shell
+./install.zsh [dir]
+```
+
+To test an existing install: `./test.zsh rpn`.
 
 Requires zsh
