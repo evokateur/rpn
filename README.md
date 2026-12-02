@@ -43,4 +43,4 @@ ln -s "$PWD/rpn" ~/bin/rpn
 ./test.zsh
 ```
 
-Requires zsh (the default shell on macOS).
+Requires zsh
