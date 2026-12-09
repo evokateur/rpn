@@ -37,8 +37,10 @@ Examples:
 EOF
 }
 
+# fmt VALUE TYPE — print one stack entry. Only type n (number) exists so far.
 fmt() {
   local s
+  [[ $2 == n ]] || { print -u2 -r -- "rpn: internal error: unknown type '$2'"; exit 2 }
   s=$(printf '%.15g' "$1")
   [[ $s == *[.eEna]* ]] || s+=.0   # 4 → 4.0; leave 1e+20, inf, nan alone
   print -r -- "$s"
@@ -49,7 +51,8 @@ fmt() {
 die() {
   local -a shown
   local v
-  for v in $stack; do shown+=$(fmt $v); done
+  local -i i
+  for (( i = 1; i <= $#stack; i++ )); do shown+=$(fmt $stack[i] $types[i]); done
   print -u2 -r -- "rpn: $*"
   print -u2 -r -- "stack (bottom → top): ${${shown[*]}:-(empty)}"
   exit 1
@@ -58,8 +61,11 @@ die() {
 (( $# )) || { usage >&2; exit 1 }
 [[ $1 == (-h|--help) ]] && { usage; exit 0 }
 
-local -a stack
+# The stack is two parallel arrays: stack[i] is a float value and types[i]
+# its type, n (number). Keep them the same length.
+local -a stack types
 local tok a b total
+local -i i
 
 for tok in "$@"; do
   case $tok in
@@ -67,29 +73,30 @@ for tok in "$@"; do
       (( $#stack >= 2 )) || die "'$tok' needs two values, stack has $#stack"
       b=$stack[-1] a=$stack[-2]
       [[ $tok == (/|÷) ]] && (( b == 0 )) && die "division by zero"
-      stack[-2,-1]=()
+      stack[-2,-1]=() types[-2,-1]=()
       case $tok in
         (+) stack+=$(( a + b )) ;;
         (-) stack+=$(( a - b )) ;;
         (x|\*) stack+=$(( a * b )) ;;
         (/|÷) stack+=$(( a / b )) ;;
       esac
+      types+=n
       ;;
     (∑|Σ|µ|μ)
       (( $#stack >= 1 )) || die "'$tok' needs at least one value"
       total=0.0
       for a in $stack; do (( total += a )); done
       [[ $tok == (µ|μ) ]] && (( total /= $#stack ))
-      stack=($total)
+      stack=($total) types=(n)
       ;;
     (*)
       # Validate before arithmetic: zsh's $(( )) would otherwise evaluate
       # arbitrary expressions (including command substitution) from input.
       [[ $tok == (#b)([-+]|)([0-9]##(.[0-9]#|)|.[0-9]##)([eE]([-+]|)[0-9]##|) ]] ||
         die "unknown token '$tok'"
-      stack+=$(( float($tok) ))
+      stack+=$(( float($tok) )) types+=n
       ;;
   esac
 done
 
-for a in $stack; do fmt $a; done
+for (( i = 1; i <= $#stack; i++ )); do fmt $stack[i] $types[i]; done
