@@ -18,32 +18,59 @@ Evaluates its arguments as a Reverse Polish Notation expression.
 Numbers are pushed onto a stack; operators pop their operands and push
 the result. When done, the whole stack is printed, bottom to top.
 
+Values are numbers (N) or durations (D), written h:mm or h:mm:ss[.fff].
+Durations print as h:mm, or h:mm:ss when there are seconds.
+
 Operators:
   Key   Char  Operation
-  +     +     add the top two values
-  -     -     subtract: a b -  →  a − b
-  x     x     multiply (also *, which must be quoted: '*')
-  /     /     divide:   a b /  →  a ÷ b
+  +     +     add the top two values           N N → N, D D → D
+  -     -     subtract: a b -  →  a − b        N N → N, D D → D
+  x     x     multiply (also quoted '*')       N N → N, D N → D, N D → D
+  /     /     divide:   a b /  →  a ÷ b        N N → N, D N → D, D D → N
   ⌥/    ÷     divide (same as /)
-  ⌥W    ∑     sum the whole stack into one value
-  ⌥M    µ     mean of the whole stack
+  ⌥W    ∑     sum the whole stack              all N or all D
+  ⌥M    µ     mean of the whole stack          all N or all D
 
   ⌥ keys assume the US/ABC keyboard layout.
+
+On an error, rpn prints the message and the stack before the failing
+token to stderr, and exits 1.
 
 Examples:
   rpn 3 4 x                 12.0
   rpn 4 3 5 2 5 ∑ 5 /       3.8
   rpn 4 3 5 2 5 µ           3.8
+  rpn 1:30 0:45 2:10 ∑      4:25
+  rpn 1:30 0:30 /           3.0
 EOF
 }
 
-# fmt VALUE TYPE — print one stack entry. Only type n (number) exists so far.
+# fmt VALUE TYPE — print one stack entry: n (number) or d (duration, seconds).
 fmt() {
-  local s
-  [[ $2 == n ]] || { print -u2 -r -- "rpn: internal error: unknown type '$2'"; exit 2 }
-  s=$(printf '%.15g' "$1")
-  [[ $s == *[.eEna]* ]] || s+=.0   # 4 → 4.0; leave 1e+20, inf, nan alone
-  print -r -- "$s"
+  case $2 in
+    (n)
+      local s
+      s=$(printf '%.15g' "$1")
+      [[ $s == *[.eEna]* ]] || s+=.0   # 4 → 4.0; leave 1e+20, inf, nan alone
+      print -r -- "$s"
+      ;;
+    (d)
+      # Round to the millisecond for display only. h:mm when the seconds are
+      # zero, else h:mm:ss with up to three fractional digits, zeros trimmed.
+      local -i ms h m s f
+      local sign= out frac
+      (( ms = rint($1 * 1000) ))
+      (( ms < 0 )) && { sign=-; (( ms = -ms )) }
+      (( h = ms / 3600000, m = ms / 60000 % 60, s = ms / 1000 % 60, f = ms % 1000 ))
+      out=$(printf '%s%d:%02d' "$sign" $h $m)
+      if (( s || f )); then
+        out+=$(printf ':%02d' $s)
+        (( f )) && { frac=$(printf '%03d' $f); out+=.${frac%%0#} }
+      fi
+      print -r -- "$out"
+      ;;
+    (*) print -u2 -r -- "rpn: internal error: unknown type '$2'"; exit 2 ;;
+  esac
 }
 
 # Report an error and the stack as it stood before the failing token.
@@ -62,39 +89,60 @@ die() {
 [[ $1 == (-h|--help) ]] && { usage; exit 0 }
 
 # The stack is two parallel arrays: stack[i] is a float value and types[i]
-# its type, n (number). Keep them the same length.
+# its type, n (number) or d (duration in seconds). Keep them the same length.
 local -a stack types
-local tok a b total
+local -aU kinds
+local tok op a b ta tb total rt
 local -i i
+
+# Binary operators: "op:type-a:type-b" → result type. Missing keys are errors.
+local -A result=(
+  +:n:n n  +:d:d d
+  -:n:n n  -:d:d d
+  x:n:n n  x:d:n d  x:n:d d
+  /:n:n n  /:d:n d  /:d:d n
+)
+local -A verb=(+ add - subtract x multiply / divide)
+local -A tname=(n number d duration)
 
 for tok in "$@"; do
   case $tok in
     (+|-|x|\*|/|÷)
       (( $#stack >= 2 )) || die "'$tok' needs two values, stack has $#stack"
-      b=$stack[-1] a=$stack[-2]
-      [[ $tok == (/|÷) ]] && (( b == 0 )) && die "division by zero"
+      op=${${tok/\*/x}/÷//}
+      b=$stack[-1] a=$stack[-2] tb=$types[-1] ta=$types[-2]
+      rt=${result[$op:$ta:$tb]-}
+      [[ -n $rt ]] || die "'$tok' cannot $verb[$op] a $tname[$ta] and a $tname[$tb]"
+      [[ $op == / ]] && (( b == 0 )) && die "division by zero"
       stack[-2,-1]=() types[-2,-1]=()
-      case $tok in
+      case $op in
         (+) stack+=$(( a + b )) ;;
         (-) stack+=$(( a - b )) ;;
-        (x|\*) stack+=$(( a * b )) ;;
-        (/|÷) stack+=$(( a / b )) ;;
+        (x) stack+=$(( a * b )) ;;
+        (/) stack+=$(( a / b )) ;;
       esac
-      types+=n
+      types+=$rt
       ;;
     (∑|Σ|µ|μ)
       (( $#stack >= 1 )) || die "'$tok' needs at least one value"
+      kinds=($types)   # -U array: duplicates dropped
+      (( $#kinds == 1 )) || die "'$tok' cannot mix durations and numbers"
       total=0.0
       for a in $stack; do (( total += a )); done
       [[ $tok == (µ|μ) ]] && (( total /= $#stack ))
-      stack=($total) types=(n)
+      stack=($total) types=($types[1])
       ;;
     (*)
       # Validate before arithmetic: zsh's $(( )) would otherwise evaluate
       # arbitrary expressions (including command substitution) from input.
-      [[ $tok == (#b)([-+]|)([0-9]##(.[0-9]#|)|.[0-9]##)([eE]([-+]|)[0-9]##|) ]] ||
+      if [[ $tok == (#b)([0-9]##):([0-5][0-9])(:([0-5][0-9](.[0-9]##|))|) ]]; then
+        # Duration H:MM or H:MM:SS[.fff]; leading zeros are decimal in zsh.
+        stack+=$(( ${match[1]}.0 * 3600 + ${match[2]} * 60 + ${match[4]:-0} )) types+=d
+      elif [[ $tok == ([-+]|)([0-9]##(.[0-9]#|)|.[0-9]##)([eE]([-+]|)[0-9]##|) ]]; then
+        stack+=$(( float($tok) )) types+=n
+      else
         die "unknown token '$tok'"
-      stack+=$(( float($tok) )) types+=n
+      fi
       ;;
   esac
 done

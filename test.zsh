@@ -106,6 +106,49 @@ err "rpn: division by zero$st 7.0 5.0 0.0"           3 4 + 5 0 /
 err "rpn: division by zero$st 1.0 0.0"               1 0 / foo
 err "rpn: unknown token 'foo'$st 3.0"                3 foo
 
+# Durations: input and display
+ok 1:30         1:30
+ok 1:30         1:30:00
+ok 8:05         08:05
+ok 0:00:30      0:00:30
+ok 0:00:00.5    0:00:00.5
+ok 1:00:01.25   1:00:01.250
+ok 0:00         0:00:00.0004          # rounded to the millisecond for display
+ok "1.5${nl}1:30"  1.5 1:30            # mixed stack
+
+# Durations: operators
+ok 4:25      1:30 0:45 2:10 ∑
+ok 4:25      1:30 0:45 2:10 Σ
+ok 27:15     20:00 7:15 +             # no wrap at 24 hours
+ok 0:45      1:30 0:45 -
+ok -0:30     0:30 1:00 -
+ok 2:15      0:45 3 x
+ok 2:15      3 0:45 x
+ok 2:15      0:45 3 '*'
+ok 0:30      1:30 3 /
+ok 0:30      1:30 3 ÷
+ok 3.0       1:30 0:30 /
+ok 0:00:30   0:01 2 /
+ok 1:30      1:00 2:00 µ
+ok 1:30      1:00 2:00 μ
+
+# Durations: type errors
+err "rpn: '+' cannot add a duration and a number$st 5.0 1:30 2.0"  5 1:30 2 +
+err "rpn: '-' cannot subtract a number and a duration$st 1.0 0:30"  1 0:30 -
+err "rpn: 'x' cannot multiply a duration and a duration$st*"        1:00 2:00 x
+err "rpn: '/' cannot divide a number and a duration$st 2.0 1:00"    2 1:00 /
+err "rpn: '÷' cannot divide a number and a duration$st*"            2 1:00 ÷
+err "rpn: '∑' cannot mix durations and numbers$st 1:00 2.0"         1:00 2 ∑
+err "rpn: 'µ' cannot mix durations and numbers$st*"                 2 1:00 µ
+err "rpn: division by zero$st 1:00 0:00"                            1:00 0:00 /
+err "rpn: division by zero$st 1:00 0.0"                             1:00 0 /
+
+# Durations: rejected input
+for t in 1:60 1:5 1:005 :30 1: -0:30 +0:30 1.5:00 1:00:60 1:00:00. 1:00:00:00 1:30.5 '1:[$(touch pwned)]'; do
+  err "rpn: unknown token '${(b)t}'*"  $t
+done
+[[ ! -e pwned ]] && (( pass++ )) || { (( fail++ )); rm -f pwned; print "FAIL: injection executed" }
+
 # Locale: a decimal-comma LC_ALL must not change the output
 if locale -a 2>/dev/null | grep -qx fr_FR.UTF-8; then
   LC_ALL=fr_FR.UTF-8 ok 3.8  4 3 5 2 5 ∑ 5 /
