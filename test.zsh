@@ -98,6 +98,14 @@ err "*unknown token*"        'a[$(touch pwned)]'
 [[ ! -e pwned ]] && (( pass++ )) || { (( fail++ )); rm -f pwned; print "FAIL: injection executed" }
 err "*Usage*"                # no arguments
 
+# Errors print the stack as it was before the failing token, and stop there
+st="${nl}stack \(bottom → top\):"
+err "rpn: '+' needs two values, stack has 1$st 3.0"  3 +
+err "*$st \(empty\)"                                 x
+err "rpn: division by zero$st 7.0 5.0 0.0"           3 4 + 5 0 /
+err "rpn: division by zero$st 1.0 0.0"               1 0 / foo
+err "rpn: unknown token 'foo'$st 3.0"                3 foo
+
 # Locale: a decimal-comma LC_ALL must not change the output
 if locale -a 2>/dev/null | grep -qx fr_FR.UTF-8; then
   LC_ALL=fr_FR.UTF-8 ok 3.8  4 3 5 2 5 ∑ 5 /

@@ -37,13 +37,22 @@ Examples:
 EOF
 }
 
-die() { print -u2 -- "rpn: $*"; exit 1 }
-
 fmt() {
   local s
   s=$(printf '%.15g' "$1")
   [[ $s == *[.eEna]* ]] || s+=.0   # 4 → 4.0; leave 1e+20, inf, nan alone
   print -r -- "$s"
+}
+
+# Report an error and the stack as it stood before the failing token.
+# Callers must check before changing the stack, so the dump is accurate.
+die() {
+  local -a shown
+  local v
+  for v in $stack; do shown+=$(fmt $v); done
+  print -u2 -r -- "rpn: $*"
+  print -u2 -r -- "stack (bottom → top): ${${shown[*]}:-(empty)}"
+  exit 1
 }
 
 (( $# )) || { usage >&2; exit 1 }
@@ -57,14 +66,13 @@ for tok in "$@"; do
     (+|-|x|\*|/|÷)
       (( $#stack >= 2 )) || die "'$tok' needs two values, stack has $#stack"
       b=$stack[-1] a=$stack[-2]
+      [[ $tok == (/|÷) ]] && (( b == 0 )) && die "division by zero"
       stack[-2,-1]=()
       case $tok in
         (+) stack+=$(( a + b )) ;;
         (-) stack+=$(( a - b )) ;;
         (x|\*) stack+=$(( a * b )) ;;
-        (/|÷)
-          (( b != 0 )) || die "division by zero"
-          stack+=$(( a / b )) ;;
+        (/|÷) stack+=$(( a / b )) ;;
       esac
       ;;
     (∑|Σ|µ|μ)
