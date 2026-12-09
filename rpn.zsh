@@ -4,6 +4,10 @@
 emulate -L zsh
 setopt extended_glob no_unset
 zmodload zsh/mathfunc
+# Force '.' as the decimal point. LC_ALL overrides LC_NUMERIC, so unset it
+# first, keeping its character set so ∑ and µ stay single characters.
+[[ -n ${LC_ALL-} ]] && export LC_CTYPE=$LC_ALL
+unset LC_ALL
 export LC_NUMERIC=C
 
 usage() {

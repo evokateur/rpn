@@ -98,5 +98,12 @@ err "*unknown token*"        'a[$(touch pwned)]'
 [[ ! -e pwned ]] && (( pass++ )) || { (( fail++ )); rm -f pwned; print "FAIL: injection executed" }
 err "*Usage*"                # no arguments
 
+# Locale: a decimal-comma LC_ALL must not change the output
+if locale -a 2>/dev/null | grep -qx fr_FR.UTF-8; then
+  LC_ALL=fr_FR.UTF-8 ok 3.8  4 3 5 2 5 ∑ 5 /
+else
+  print "SKIP: fr_FR.UTF-8 locale not installed"
+fi
+
 print "$pass passed, $fail failed"
 (( fail == 0 ))
