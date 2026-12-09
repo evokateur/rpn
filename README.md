@@ -40,7 +40,7 @@ $ rpn 1:00 .75 +
 Durations print as `h:mm`, or `h:mm:ss` when there are seconds, rounded to the
 millisecond.
 
-Where `+`, `-`, `∑` or `µ` combine a number with a duration, the number means hours.
+Where `+`, `-`, `∑`, or `µ` combine a number with a duration, the number means hours.
 Only the operands convert: other numbers on the stack stay numbers. `x` and `/` take a
 number as a plain factor.
 
