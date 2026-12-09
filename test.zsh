@@ -132,14 +132,26 @@ ok 0:00:30   0:01 2 /
 ok 1:30      1:00 2:00 µ
 ok 1:30      1:00 2:00 μ
 
+# Durations: a number meets a duration in + - ∑ µ as hours (ADR 0003)
+ok 13:43           11:43 2 +
+ok 13:43           2 11:43 +
+ok 1:45            1:00 .75 +
+ok 1:30            2 0:30 -
+ok 1:00            0 1:00 +             # zero hours: a falsy (( )) once broke this
+ok -1:30           0:30 2 -
+ok "5.0${nl}3:00"  5 1:00 2 +            # only the operands convert
+ok 8:00            5 1:00 2 + ∑
+ok 3:30            1:30 2 ∑
+ok 3:30            1:30 2 Σ
+ok 1:30            1:00 2 µ
+ok 1:30            2 1:00 μ
+ok 2:00            1:00 2 x              # x and / still take a plain factor
+ok 0:30            1:00 2 /
+
 # Durations: type errors
-err "rpn: '+' cannot add a duration and a number$st 5.0 1:30 2.0"  5 1:30 2 +
-err "rpn: '-' cannot subtract a number and a duration$st 1.0 0:30"  1 0:30 -
-err "rpn: 'x' cannot multiply a duration and a duration$st*"        1:00 2:00 x
-err "rpn: '/' cannot divide a number and a duration$st 2.0 1:00"    2 1:00 /
-err "rpn: '÷' cannot divide a number and a duration$st*"            2 1:00 ÷
-err "rpn: '∑' cannot mix durations and numbers$st 1:00 2.0"         1:00 2 ∑
-err "rpn: 'µ' cannot mix durations and numbers$st*"                 2 1:00 µ
+err "rpn: 'x' cannot multiply a duration and a duration$st 1:00 2:00"  1:00 2:00 x
+err "rpn: '/' cannot divide a number and a duration$st 2.0 1:00"       2 1:00 /
+err "rpn: '÷' cannot divide a number and a duration$st*"               2 1:00 ÷
 err "rpn: division by zero$st 1:00 0:00"                            1:00 0:00 /
 err "rpn: division by zero$st 1:00 0.0"                             1:00 0 /
 

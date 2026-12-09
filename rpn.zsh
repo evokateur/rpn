@@ -20,16 +20,18 @@ the result. When done, the whole stack is printed, bottom to top.
 
 Values are numbers (N) or durations (D), written h:mm or h:mm:ss[.fff].
 Durations print as h:mm, or h:mm:ss when there are seconds.
+Where + - ∑ µ combine a number with a duration, the number means hours:
+1:00 .75 + is 1:45. x and / take a number as a plain factor.
 
 Operators:
   Key   Char  Operation
-  +     +     add the top two values           N N → N, D D → D
-  -     -     subtract: a b -  →  a − b        N N → N, D D → D
+  +     +     add the top two values           N N → N, D D → D, D N → D, N D → D
+  -     -     subtract: a b -  →  a − b        N N → N, D D → D, D N → D, N D → D
   x     x     multiply (also quoted '*')       N N → N, D N → D, N D → D
   /     /     divide:   a b /  →  a ÷ b        N N → N, D N → D, D D → N
   ⌥/    ÷     divide (same as /)
-  ⌥W    ∑     sum the whole stack              all N or all D
-  ⌥M    µ     mean of the whole stack          all N or all D
+  ⌥W    ∑     sum the whole stack              all N → N, any D → D
+  ⌥M    µ     mean of the whole stack          all N → N, any D → D
 
   ⌥ keys assume the US/ABC keyboard layout.
 
@@ -42,6 +44,7 @@ Examples:
   rpn 4 3 5 2 5 µ           3.8
   rpn 1:30 0:45 2:10 ∑      4:25
   rpn 1:30 0:30 /           3.0
+  rpn 11:43 2 +             13:43
 EOF
 }
 
@@ -91,14 +94,14 @@ die() {
 # The stack is two parallel arrays: stack[i] is a float value and types[i]
 # its type, n (number) or d (duration in seconds). Keep them the same length.
 local -a stack types
-local -aU kinds
 local tok op a b ta tb total rt
 local -i i
 
 # Binary operators: "op:type-a:type-b" → result type. Missing keys are errors.
+# In + and -, a number paired with a duration counts as hours.
 local -A result=(
-  +:n:n n  +:d:d d
-  -:n:n n  -:d:d d
+  +:n:n n  +:d:d d  +:d:n d  +:n:d d
+  -:n:n n  -:d:d d  -:d:n d  -:n:d d
   x:n:n n  x:d:n d  x:n:d d
   /:n:n n  /:d:n d  /:d:d n
 )
@@ -114,6 +117,9 @@ for tok in "$@"; do
       rt=${result[$op:$ta:$tb]-}
       [[ -n $rt ]] || die "'$tok' cannot $verb[$op] a $tname[$ta] and a $tname[$tb]"
       [[ $op == / ]] && (( b == 0 )) && die "division by zero"
+      if [[ $op == [+-] && $ta != $tb ]]; then
+        if [[ $ta == n ]]; then (( a *= 3600 )); else (( b *= 3600 )); fi
+      fi
       stack[-2,-1]=() types[-2,-1]=()
       case $op in
         (+) stack+=$(( a + b )) ;;
@@ -125,12 +131,17 @@ for tok in "$@"; do
       ;;
     (∑|Σ|µ|μ)
       (( $#stack >= 1 )) || die "'$tok' needs at least one value"
-      kinds=($types)   # -U array: duplicates dropped
-      (( $#kinds == 1 )) || die "'$tok' cannot mix durations and numbers"
+      # With any duration on the stack, numbers count as hours.
+      rt=n
+      (( $types[(I)d] )) && rt=d
       total=0.0
-      for a in $stack; do (( total += a )); done
+      for (( i = 1; i <= $#stack; i++ )); do
+        if [[ $rt == d && $types[i] == n ]]; then (( total += stack[i] * 3600 ))
+        else (( total += stack[i] ))
+        fi
+      done
       [[ $tok == (µ|μ) ]] && (( total /= $#stack ))
-      stack=($total) types=($types[1])
+      stack=($total) types=($rt)
       ;;
     (*)
       # Validate before arithmetic: zsh's $(( )) would otherwise evaluate
